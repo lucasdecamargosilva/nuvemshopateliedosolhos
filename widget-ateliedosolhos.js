@@ -935,6 +935,13 @@ setInterval(function(){var el=document.getElementById('q-step-error');if(!el)ret
     // Parcelamento — o MESMO da pagina: pega a MAIOR parcela do produto ("em ate Nx de R$ X").
     // Le do data-variants (mesma fonte do preco). installments_data vem como STRING JSON aninhada.
     function getInstallment() {
+        // 11/12/2026: vale a parcela que a PÁGINA mostra (3x sem juros); o data-variants trazia 12x com juros
+        var pg = document.querySelectorAll('.js-max-installments');
+        for (var i = 0; i < pg.length; i++) {
+            if (pg[i].offsetParent === null || pg[i].closest('.js-item-product, .js-item-slide, .swiper-slide, #q-modal-ia')) continue;
+            var mp = (pg[i].textContent || '').replace(/\s+/g, ' ').match(/(\d+)\s*x\s*(?:de\s*)?R\$\s*([\d.]+,\d{2})(\s*sem juros)?/i);
+            if (mp) return mp[1] + 'x de R$ ' + mp[2] + (mp[3] ? ' sem juros' : '');
+        }
         var dv = document.querySelector('[data-variants]');
         if (!dv) return '';
         try {
@@ -2265,15 +2272,16 @@ setInterval(function(){var el=document.getElementById('q-step-error');if(!el)ret
         }
         return 0;
     }
-    function parcela(t) {
+    function parcela(t, cheio) {
         t = String(t || '').normalize('NFC').replace(/\s+/g, ' ').trim();
         var m = t.match(/(\d+)\s*x\s*(?:de\s*)?(R?\$?\s*[\d.,]+)\s*(.*)$/i);
         if (!m) return t ? esc(t) : '';
         if (parseInt(m[1], 10) < 2 || !(num(m[2]) > 0)) return '';   // "1x de R$ 0,00" = lixo da página
         var rest = (m[3] || '').toLowerCase().replace(/[^a-zà-ú ]/gi, ' ').replace(/\s+/g, ' ').trim();
         rest = rest.replace(/\s*(no|do)\s+cart[aã]o.*$/i, '').trim();
-        if (!rest) rest = 'sem juros';
-        return 'ou <b>' + m[1] + 'x de ' + esc(m[2].replace(/\s+/g, ' ').replace(/^\$/, 'R$')) + '</b> ' + esc(rest) + ' no cartão';
+        // 11/12/2026: só diz "sem juros" se a soma das parcelas não passa do preço (antes dizia sempre)
+        if (!rest && !(cheio > 0 && parseInt(m[1], 10) * num(m[2]) > cheio * 1.01)) rest = 'sem juros';
+        return 'ou <b>' + m[1] + 'x de ' + esc(m[2].replace(/\s+/g, ' ').replace(/^\$/, 'R$')) + '</b>' + (rest ? ' ' + esc(rest) : '') + ' no cartão';
     }
     var WA_SVG = '<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.9c0 2.1.55 4.06 1.6 5.8L2 22l4.44-1.65a9.9 9.9 0 0 0 5.6 1.72h.01c5.46 0 9.9-4.45 9.9-9.9C21.95 6.45 17.5 2 12.04 2zm5.8 14.15c-.24.68-1.4 1.3-1.94 1.34-.5.05-1.13.07-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.8-4.17-4.94-4.36-.15-.19-1.18-1.57-1.18-2.99 0-1.42.75-2.12 1.01-2.41.27-.29.58-.36.77-.36l.55.01c.18.01.42-.07.66.5.24.59.83 2.04.9 2.18.07.15.12.32.02.51-.1.19-.15.31-.29.48-.15.17-.31.38-.44.51-.15.15-.3.31-.13.6.17.29.75 1.24 1.62 2.01 1.11.99 2.05 1.3 2.34 1.44.29.15.46.12.63-.07.17-.19.72-.84.91-1.13.19-.29.39-.24.66-.14.27.1 1.7.8 1.99.95.29.15.48.22.55.34.07.12.07.71-.17 1.39z"/></svg>';
     function findRetry(col) {
@@ -2368,7 +2376,7 @@ setInterval(function(){var el=document.getElementById('q-step-error');if(!el)ret
             } else if (pe.textContent) {
                 h += '<div class="pl-rl-line"><div class="pl-rl-big">' + esc(pe.textContent.trim()) + '</div></div>';
             }
-            var ph = parcela(instTxt);
+            var ph = parcela(instTxt, full);
             if (ph) h += '<div class="pl-rl-inst">' + ph + '</div>';
             if (box.innerHTML !== h) box.innerHTML = h;
         }
